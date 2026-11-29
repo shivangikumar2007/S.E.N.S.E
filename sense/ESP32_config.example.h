@@ -36,9 +36,9 @@ const char* BUILDING_ID = "tower-alpha";    // Building association
 // ──────────────────────────────────────────────────────────────
 const int PIR_PIN = 25;
 const int CURRENT_PIN = 34;        // ADC1_CH6, input-only
-const int RELAY_FAN_PIN = 15;      // Relay Channel 1
-const int RELAY_PUMP_PIN = 18;     // Relay Channel 2
-const int RELAY_VALVE_PIN = 19;    // Relay Channel 3 (RESERVED - NOT CONNECTED)
+const int RELAY_FAN_PIN = 15;      // Relay Channel 1 (Fan)
+const int RELAY_PUMP_PIN = 18;     // Relay Channel 2 (Pump) - RESERVED
+const int RELAY_VALVE_PIN = 19;    // Relay Channel 3 (Valve) - RESERVED
 
 // ──────────────────────────────────────────────────────────────
 // Relay Logic Configuration
@@ -67,7 +67,7 @@ const bool FAN_CURRENT_PROTECTION_ENABLED = true;
 const float FAN_CURRENT_THRESHOLD_AMPS = 2.0;          // Amps
 const unsigned long FAN_SHUTDOWN_DELAY_MS = 5000;      // 5 seconds
 
-// Pump Configuration
+// Pump Configuration (NOT CONNECTED - simulated only)
 const unsigned long PUMP_MAX_RUN_DURATION_MS = 600000; // 10 minutes
 const bool PUMP_SAFE_STARTUP_OFF = true;               // Stay OFF on boot
 

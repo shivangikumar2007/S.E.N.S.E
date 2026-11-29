@@ -25,6 +25,8 @@ import {
   Radio,
   Info,
   TrendingUp,
+  Plus,
+  AlertCircle,
   X,
 } from 'lucide-react';
 
@@ -61,6 +63,16 @@ export const DeviceStatusPanel: React.FC<DeviceStatusPanelProps> = ({
 
   const [showConfig, setShowConfig] = useState(false);
   const [commandInProgress, setCommandInProgress] = useState<string | null>(null);
+  const [showRegistrationModal, setShowRegistrationModal] = useState(false);
+  const [registrationForm, setRegistrationForm] = useState({
+    name: '',
+    hardwareVersion: 'ESP32-DevKit-v1',
+    firmwareVersion: '1.0.0',
+    macAddress: '',
+    buildingId: '',
+  });
+  const [registrationError, setRegistrationError] = useState<string | null>(null);
+  const [registrationLoading, setRegistrationLoading] = useState(false);
 
   const isAdmin = userRole === 'administrator';
   const isOwner = userRole === 'owner';
@@ -138,6 +150,54 @@ export const DeviceStatusPanel: React.FC<DeviceStatusPanelProps> = ({
     sendCommand(state.device.deviceId, 'set_fan_mode', { mode, manualOverrideDurationSeconds: durationSeconds });
   };
 
+  const handleRegistrationSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRegistrationError(null);
+    setRegistrationLoading(true);
+
+    try {
+      const response = await fetch(`/api/devices`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('sense_token') || ''}`
+        },
+        body: JSON.stringify({
+          buildingId: registrationForm.buildingId,
+          name: registrationForm.name,
+          hardwareVersion: registrationForm.hardwareVersion,
+          firmwareVersion: registrationForm.firmwareVersion,
+          macAddress: registrationForm.macAddress,
+        })
+      });
+
+      const result = await response.json();
+      if (result.success) {
+        setShowRegistrationModal(false);
+        setRegistrationForm({
+          name: '',
+          hardwareVersion: 'ESP32-DevKit-v1',
+          firmwareVersion: '1.0.0',
+          macAddress: '',
+          buildingId: '',
+        });
+        fetchDevices();
+      } else {
+        setRegistrationError(result.error || 'Registration failed');
+      }
+    } catch (e) {
+      console.error('Registration error:', e);
+      setRegistrationError('Registration failed. Please try again.');
+    } finally {
+      setRegistrationLoading(false);
+    }
+  };
+
+  const handleRegistrationInputChange = (field: string, value: string) => {
+    setRegistrationForm(prev => ({ ...prev, [field]: value }));
+    setRegistrationError(null);
+  };
+
   useEffect(() => {
     fetchDevices();
     const interval = setInterval(fetchDevices, 10000);
@@ -207,10 +267,143 @@ export const DeviceStatusPanel: React.FC<DeviceStatusPanelProps> = ({
           <Cpu size={48} style={{ opacity: 0.3, marginBottom: 16 }} />
           <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 8 }}>No Device Registered</div>
           <div style={{ fontSize: 13 }}>Register an ESP32 device in Building Management to enable hardware integration.</div>
+          
           {isAdmin && (
-            <button className="btn-primary" style={{ marginTop: 16 }} onClick={() => setShowConfig(true)}>
-              <Settings size={14} style={{ marginRight: 6 }} /> Register Device
+            <button 
+              className="btn-primary" 
+              style={{ marginTop: 16 }} 
+              onClick={() => setShowRegistrationModal(true)}
+            >
+              <Plus size={14} style={{ marginRight: 6 }} /> Register Device
             </button>
+          )}
+          
+          {/* Registration Modal */}
+          {showRegistrationModal && (
+            <div className="modal-backdrop" onClick={() => setShowRegistrationModal(false)}>
+              <div className="modal-card" style={{ maxWidth: '500px', width: '90vw' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                  <h3 style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: 600 }}>Register ESP32 Device</h3>
+                  <button 
+                    onClick={() => setShowRegistrationModal(false)}
+                    style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '4px' }}
+                    aria-label="Close"
+                  >
+                    <X size={20} />
+                  </button>
+                </div>
+                
+                <form onSubmit={handleRegistrationSubmit}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                        Device Name
+                      </label>
+                      <input
+                        type="text"
+                        value={registrationForm.name}
+                        onChange={(e) => handleRegistrationInputChange('name', e.target.value)}
+                        placeholder="e.g. Living Room Fan Controller"
+                        required
+                        style={{ width: '100%', boxSizing: 'border-box', background: 'rgba(0,0,0,0.25)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-sm)', padding: '10px 12px', color: 'var(--text-primary)', fontSize: 'var(--text-base)', fontFamily: 'var(--font-main)', outline: 'none' }}
+                      />
+                    </div>
+                    
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                          Hardware Version
+                        </label>
+                        <input
+                          type="text"
+                          value={registrationForm.hardwareVersion}
+                          onChange={(e) => handleRegistrationInputChange('hardwareVersion', e.target.value)}
+                          placeholder="ESP32-DevKit-v1"
+                          style={{ width: '100%', boxSizing: 'border-box', background: 'rgba(0,0,0,0.25)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-sm)', padding: '10px 12px', color: 'var(--text-primary)', fontSize: 'var(--text-base)', fontFamily: 'var(--font-main)', outline: 'none' }}
+                        />
+                      </div>
+                      
+                      <div>
+                        <label style={{ display: 'block', fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                          Firmware Version
+                        </label>
+                        <input
+                          type="text"
+                          value={registrationForm.firmwareVersion}
+                          onChange={(e) => handleRegistrationInputChange('firmwareVersion', e.target.value)}
+                          placeholder="1.0.0"
+                          style={{ width: '100%', boxSizing: 'border-box', background: 'rgba(0,0,0,0.25)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-sm)', padding: '10px 12px', color: 'var(--text-primary)', fontSize: 'var(--text-base)', fontFamily: 'var(--font-main)', outline: 'none' }}
+                        />
+                      </div>
+                    </div>
+                    
+                    <div>
+                      <label style={{ display: 'block', fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                        MAC Address (optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={registrationForm.macAddress}
+                        onChange={(e) => handleRegistrationInputChange('macAddress', e.target.value)}
+                        placeholder="AA:BB:CC:DD:EE:FF"
+                        style={{ width: '100%', boxSizing: 'border-box', background: 'rgba(0,0,0,0.25)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-sm)', padding: '10px 12px', color: 'var(--text-primary)', fontSize: 'var(--text-base)', fontFamily: 'var(--font-main)', outline: 'none' }}
+                      />
+                    </div>
+                    
+                    <div>
+                      <label style={{ display: 'block', fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                        Building
+                      </label>
+                      <select
+                        value={registrationForm.buildingId}
+                        onChange={(e) => handleRegistrationInputChange('buildingId', e.target.value)}
+                        required
+                        style={{ width: '100%', boxSizing: 'border-box', background: 'rgba(0,0,0,0.25)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-sm)', padding: '10px 12px', color: 'var(--text-primary)', fontSize: 'var(--text-base)', fontFamily: 'var(--font-main)', outline: 'none', cursor: 'pointer' }}
+                      >
+                        <option value="">Select Building</option>
+                        {buildingId && <option value={buildingId} selected>{buildingId}</option>}
+                      </select>
+                    </div>
+                    
+                    {registrationError && (
+                      <div style={{ padding: '10px 12px', borderRadius: 'var(--radius-sm)', background: 'rgba(244, 63, 94, 0.15)', border: '1px solid rgba(244, 63, 94, 0.3)', color: 'var(--accent-rose)', fontSize: 'var(--text-sm)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <AlertCircle size={16} />
+                        <span>{registrationError}</span>
+                      </div>
+                    )}
+                    
+                    <div style={{ display: 'flex', gap: 12, marginTop: 8, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => setShowRegistrationModal(false)}
+                        style={{ flex: 1 }}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        className="btn-primary"
+                        disabled={registrationLoading}
+                        style={{ flex: 1 }}
+                      >
+{registrationLoading ? (
+                        <>
+                          <RotateCcw size={16} className="spin" style={{ marginRight: 6 }} />
+                          Registering...
+                        </>
+                      ) : (
+                        <>
+                          <Plus size={16} style={{ marginRight: 6 }} />
+                          Register Device
+                        </>
+                      )}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              </div>
+            </div>
           )}
         </div>
       </div>
@@ -541,7 +734,7 @@ export const DeviceStatusPanel: React.FC<DeviceStatusPanelProps> = ({
                 </div>
                 <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{new Date(cmd.requestedAt).toLocaleTimeString()}</div>
                 {cmd.errorMessage && (
-                  <div style={{ fontSize: 10, color: 'var(--accent-rose)', fontFamily: 'var(--font-mono)' }}>{cmd.errorMessage}</div>
+                  <div style={{ fontSize: 10, color: 'var(--accent-rose)', fontFamily: 'var(--font-mono)', marginLeft: 8 }}>{cmd.errorMessage}</div>
                 )}
               </div>
             ))}
@@ -584,7 +777,7 @@ export const DeviceStatusPanel: React.FC<DeviceStatusPanelProps> = ({
           </div>
           <div>
             <div style={{ color: 'var(--text-muted)' }}>Protocol Version</div>
-            <div style={{ fontFamily: 'var(--font-mono)', color: 'var(--accent-cyan)' }}>1.0.0</div>
+            <div style={{ fontFamily: 'var(--font-mono)', color: 'var(--accent-cyan)' }}>1.1.0</div>
           </div>
         </div>
       </div>

@@ -1,22 +1,35 @@
 /*
- * S.E.N.S.E. ESP32 Firmware v1.0.0
+ * S.E.N.S.E. ESP32 Firmware v1.1.0
  * Smart Resource & Energy Network System for Efficiency
  * 
  * Hardware: ESP32 DevKit
  * Sensors: PIR (GPIO25), ACS712 Current Sensor (GPIO34)
- * Actuators: 3-Channel Relay (GPIO15=Fan, GPIO18=Pump, GPIO19=Valve-reserved)
+ * Actuators: 8-Channel Relay Module (GPIO15=Fan, GPIO18=Pump-RESERVED, GPIO19=Valve-RESERVED)
+ * Power: 12V DC adapter → HW-045 buck converter → 5V for ESP32 + Relay module
  * 
  * Features:
- * - Local PIR-based automatic fan control
- * - ACS712 current monitoring with anomaly detection
- * - Manual override with configurable timeout
+ * - Local PIR-based automatic fan control (AUTO mode)
+ * - ACS712 current monitoring with anomaly detection & protection
+ * - Manual override with configurable timeout (MANUAL mode)
  * - MQTT over TLS cloud communication
- * - Command/acknowledgement protocol
+ * - Command/acknowledgement protocol with correlation IDs
  * - Heartbeat and telemetry publishing
  * - Safe startup and fail-safe behavior
  * - Watchdog-friendly non-blocking loop
+ * - Local fallback operation during cloud outage
  * 
- * Protocol Version: 1.0.0
+ * Hardware Connections:
+ * - PIR OUT → GPIO25
+ * - ACS712 VOUT → GPIO34 (through voltage divider: 10k/20k for 0-3.3V)
+ * - Relay 1 IN → GPIO15 (Fan)
+ * - Relay 2 IN → GPIO18 (Pump - RESERVED, not connected)
+ * - Relay 3 IN → GPIO19 (Valve - RESERVED, not connected)
+ * - Relay VCC → 5V (from buck converter)
+ * - Relay GND → GND (common ground)
+ * - PIR VCC → 3.3V, PIR GND → GND
+ * - ACS712 VCC → 5V, ACS712 GND → GND
+ * 
+ * Protocol Version: 1.1.0
  */
 
 #include <WiFi.h>
@@ -49,7 +62,7 @@ struct PumpConfig {
 
 struct ValveConfig {
   bool connected = VALVE_CONNECTED;
-  String note = "Future hardware - 24V solenoid valve not connected";
+  String note = "Future hardware - 24V solenoid valve not connected in current prototype";
 } valveConfig;
 
 struct PIRConfig {
@@ -60,6 +73,8 @@ struct CurrentSensorConfig {
   int samplesPerReading = CURRENT_SAMPLES_PER_READING;
   unsigned long sampleIntervalMs = CURRENT_SAMPLE_INTERVAL_MS;
   float anomalyThresholdAmps = CURRENT_ANOMALY_THRESHOLD_AMPS;
+  int adcResolution = 4095;
+  float referenceVoltage = 3.3;
 } currentConfig;
 
 struct NetworkConfig {
@@ -122,7 +137,7 @@ const String TOPIC_HEARTBEAT = TOPIC_BASE + "/heartbeat";
 const String TOPIC_STATUS = TOPIC_BASE + "/status";
 const String TOPIC_CONFIG = TOPIC_BASE + "/config";
 
-const String PROTOCOL_VERSION = "1.0.0";
+const String PROTOCOL_VERSION = "1.1.0";
 
 // ──────────────────────────────────────────────────────────────
 // NETWORK & MQTT OBJECTS
@@ -218,14 +233,19 @@ void handlePIR() {
   bool motionNow = (pirValue == HIGH);
   unsigned long now = millis();
   
-  if (motionNow && !fanState.motionDetected) {
-    fanState.motionDetected = true;
-    fanState.lastMotionTime = now;
-    Serial.println("[PIR] Motion detected");
-  } else if (!motionNow && fanState.motionDetected) {
-    // Motion ended, start timeout
-    fanState.motionDetected = false;
-    Serial.println("[PIR] Motion ended, timeout started");
+  // Debounce
+  static unsigned long lastPirChange = 0;
+  if (motionNow != fanState.motionDetected && (now - lastPirChange) >= pirConfig.debounceMs) {
+    lastPirChange = now;
+    if (motionNow && !fanState.motionDetected) {
+      fanState.motionDetected = true;
+      fanState.lastMotionTime = now;
+      Serial.println("[PIR] Motion detected");
+    } else if (!motionNow && fanState.motionDetected) {
+      // Motion ended, start timeout
+      fanState.motionDetected = false;
+      Serial.println("[PIR] Motion ended, timeout started");
+    }
   }
   
   // In AUTO mode, handle fan based on PIR
@@ -303,7 +323,7 @@ void handleCurrentProtection(CurrentReading reading) {
 }
 
 // ──────────────────────────────────────────────────────────────
-// PUMP HANDLING
+// PUMP HANDLING (RESERVED - NOT CONNECTED)
 // ──────────────────────────────────────────────────────────────
 
 void handlePump() {
@@ -628,7 +648,7 @@ void publishStatus() {
   doc["status"] = sysState.mqttConnected ? "online" : "offline";
   doc["ipAddress"] = WiFi.localIP().toString();
   doc["rssi"] = sysState.wifiRssi;
-  doc["firmwareVersion"] = "1.0.0";
+  doc["firmwareVersion"] = "1.1.0";
   doc["protocolVersion"] = PROTOCOL_VERSION;
   
   String output;
@@ -788,12 +808,18 @@ void setup() {
   delay(1000);
   
   Serial.println("\n============================================");
-  Serial.println("  S.E.N.S.E. ESP32 Firmware v1.0.0");
+  Serial.println("  S.E.N.S.E. ESP32 Firmware v1.1.0");
   Serial.println("  Smart Resource & Energy Network System");
   Serial.println("============================================");
   Serial.printf("Device ID: %s\n", DEVICE_ID);
   Serial.printf("Building: %s\n", BUILDING_ID);
   Serial.printf("Protocol: %s\n", PROTOCOL_VERSION);
+  Serial.printf("Fan Relay: GPIO%d (Channel 1)\n", RELAY_FAN_PIN);
+  Serial.printf("Pump Relay: GPIO%d (Channel 2 - RESERVED)\n", RELAY_PUMP_PIN);
+  Serial.printf("Valve Relay: GPIO%d (Channel 3 - RESERVED)\n", RELAY_VALVE_PIN);
+  Serial.printf("PIR Sensor: GPIO%d\n", PIR_PIN);
+  Serial.printf("Current Sensor: GPIO%d (ADC1_CH6)\n", CURRENT_PIN);
+  Serial.printf("Relay Logic: %s\n", RELAY_ACTIVE_HIGH ? "ACTIVE-HIGH" : "ACTIVE-LOW");
   
   // Pin setup
   pinMode(PIR_PIN, INPUT);

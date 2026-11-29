@@ -61,20 +61,8 @@ export const ControlsView: React.FC<ControlsViewProps> = ({
     triggerToast(`Solenoid valve state toggled for ${name}. Physical actuator engaged.`);
   };
 
-  const getCommandStatusBadge = (status: CommandStatus) => {
-    const styles: Record<CommandStatus, { bg: string; color: string; label: string }> = {
-      pending: { bg: 'rgba(245, 158, 11, 0.15)', color: 'var(--accent-amber)', label: 'PENDING' },
-      acknowledged: { bg: 'rgba(16, 185, 129, 0.15)', color: 'var(--accent-emerald)', label: 'ACKNOWLEDGED' },
-      failed: { bg: 'rgba(244, 63, 94, 0.15)', color: 'var(--accent-rose)', label: 'FAILED' },
-      timeout: { bg: 'rgba(244, 63, 94, 0.15)', color: 'var(--accent-rose)', label: 'TIMEOUT' },
-      rejected: { bg: 'rgba(244, 63, 94, 0.15)', color: 'var(--accent-rose)', label: 'REJECTED' }
-    };
-    const s = styles[status];
-    return (
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', borderRadius: 'var(--radius-pill)', background: s.bg, color: s.color, fontSize: 10, fontWeight: 700, fontFamily: 'var(--font-mono)', border: `1px solid ${s.color}40` }}>
-        {s.label}
-      </span>
-    );
+  const handleHardwareCommandSent = (_deviceId: string, command: DeviceCommand) => {
+    setHardwareCommands(prev => [command, ...prev.slice(0, 9)]);
   };
 
   return (
@@ -142,14 +130,12 @@ export const ControlsView: React.FC<ControlsViewProps> = ({
       <DeviceStatusPanel 
         buildingId={selectedBuildingId} 
         userRole={userRole}
-        onCommandSent={(_deviceId, command) => {
-          setHardwareCommands(prev => [command, ...prev.slice(0, 9)]);
-        }}
+        onCommandSent={handleHardwareCommandSent}
       />
 
       {/* Command History */}
       {hardwareCommands.length > 0 && (
-        <div className="dashboard-panel" style={{ marginTop: 20 }} data-tour="hardware-command-history" id="hardware-command-history">
+        <div className="dashboard-panel" style={{ marginTop: 20 }}>
           <div className="panel-header">
             <div className="panel-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <RotateCcw size={18} color="var(--accent-cyan)" />
@@ -167,7 +153,15 @@ export const ControlsView: React.FC<ControlsViewProps> = ({
                 }} />
                 <div style={{ fontFamily: 'var(--font-mono)', color: 'var(--accent-cyan)', minWidth: 140 }}>{cmd.commandType}</div>
                 <div style={{ color: 'var(--text-secondary)', flex: 1 }}>{JSON.stringify(cmd.payload)}</div>
-                {getCommandStatusBadge(cmd.status)}
+                <div style={{ 
+                  fontSize: 10, fontFamily: 'var(--font-mono)', 
+                  color: cmd.status === 'acknowledged' ? 'var(--accent-emerald)' : 
+                       cmd.status === 'failed' ? 'var(--accent-rose)' : 
+                       cmd.status === 'pending' ? 'var(--accent-amber)' : 'var(--text-muted)',
+                  fontWeight: 600, textTransform: 'uppercase'
+                }}>
+                  {cmd.status}
+                </div>
                 <div style={{ fontSize: 10, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>{new Date(cmd.requestedAt).toLocaleTimeString()}</div>
                 {cmd.errorMessage && (
                   <div style={{ fontSize: 10, color: 'var(--accent-rose)', fontFamily: 'var(--font-mono)', marginLeft: 8 }}>{cmd.errorMessage}</div>
